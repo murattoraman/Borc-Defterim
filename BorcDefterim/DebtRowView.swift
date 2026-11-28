@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct DebtRowView: View {
+    @AppStorage(AppLanguage.storageKey) private var language: AppLanguage = .turkish
     let debt: Debt
     let onTogglePaid: () -> Void
     
@@ -25,7 +26,16 @@ struct DebtRowView: View {
                 Text(debt.name)
                     .font(.headline)
                     .strikethrough(debt.isPaid)
-                
+
+                if let number = debt.installmentNumber, let count = debt.installmentCount {
+                    Label(
+                        language.t("Taksit \(number)/\(count)", "Installment \(number)/\(count)"),
+                        systemImage: "building.columns"
+                    )
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.purple)
+                }
+
                 HStack {
                     Image(systemName: "calendar")
                         .font(.caption)
@@ -50,7 +60,7 @@ struct DebtRowView: View {
                     .foregroundStyle(debt.isPaid ? .secondary : .primary)
                 
                 if debt.isPaid {
-                    Text("Ödendi")
+                    Text(language.t("Ödendi", "Paid"))
                         .font(.caption)
                         .foregroundStyle(.green)
                         .padding(.horizontal, 8)

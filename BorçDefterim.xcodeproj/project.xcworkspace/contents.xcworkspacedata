@@ -4,10 +4,4 @@
    <FileRef
       location = "self:">
    </FileRef>
-   <FileRef
-      location = "group:SplashScreenView.swift">
-   </FileRef>
-   <FileRef
-      location = "group:MyFirstAppApp.swift">
-   </FileRef>
 </Workspace>

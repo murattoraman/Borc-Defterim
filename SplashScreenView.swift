@@ -9,13 +9,14 @@ import SwiftUI
 import SwiftData
 
 struct SplashScreenView: View {
+    @AppStorage(AppLanguage.storageKey) private var language: AppLanguage = .turkish
     @State private var isActive = false
     @State private var scale: CGFloat = 0.7
     @State private var opacity: Double = 0.5
     
     var body: some View {
         if isActive {
-            ContentView()
+            MainTabView()
         } else {
             ZStack {
                 // Gradient arkaplan
@@ -41,12 +42,12 @@ struct SplashScreenView: View {
                         .opacity(opacity)
                     
                     // App İsmi
-                    Text("Borç Defterim")
+                    Text(language.t("Borç Defterim", "Debt Book"))
                         .font(.system(size: 32, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                         .opacity(opacity)
                     
-                    Text("Borçlarını kolayca takip et")
+                    Text(language.t("Borçlarını kolayca takip et", "Track your debts easily"))
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.8))
                         .opacity(opacity)
@@ -72,5 +73,5 @@ struct SplashScreenView: View {
 
 #Preview {
     SplashScreenView()
-        .modelContainer(for: Debt.self)
+        .modelContainer(for: [Debt.self, Income.self])
 }

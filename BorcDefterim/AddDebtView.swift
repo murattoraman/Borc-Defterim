@@ -12,6 +12,7 @@ struct AddDebtView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     
+    @AppStorage(AppLanguage.storageKey) private var language: AppLanguage = .turkish
     @State private var debtName = ""
     @State private var amount = ""
     @State private var dueDate = Date()
@@ -72,11 +73,11 @@ struct AddDebtView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Borç Bilgileri") {
-                    TextField("Borç Adı", text: $debtName)
+                Section(language.t("Borç Bilgileri", "Debt Details")) {
+                    TextField(language.t("Borç Adı", "Debt Name"), text: $debtName)
                     
                     HStack {
-                        TextField("Tutar", text: $amount)
+                        TextField(language.t("Tutar", "Amount"), text: $amount)
                             .keyboardType(.decimalPad)
                             .focused($isAmountFocused)
                             .onChange(of: isAmountFocused) { oldValue, newValue in
@@ -90,25 +91,25 @@ struct AddDebtView: View {
                             .foregroundStyle(.secondary)
                     }
                     
-                    DatePicker("Ödeme Tarihi", selection: $dueDate, displayedComponents: .date)
+                    DatePicker(language.t("Ödeme Tarihi", "Due Date"), selection: $dueDate, displayedComponents: .date)
                 }
                 
-                Section("Notlar (Opsiyonel)") {
+                Section(language.t("Notlar (Opsiyonel)", "Notes (Optional)")) {
                     TextEditor(text: $notes)
                         .frame(minHeight: 100)
                 }
             }
-            .navigationTitle(isEditMode ? "Borç Düzenle" : "Yeni Borç Ekle")
+            .navigationTitle(isEditMode ? language.t("Borç Düzenle", "Edit Debt") : language.t("Yeni Borç Ekle", "Add New Debt"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("İptal") {
+                    Button(language.t("İptal", "Cancel")) {
                         dismiss()
                     }
                 }
                 
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isEditMode ? "Güncelle" : "Kaydet") {
+                    Button(isEditMode ? language.t("Güncelle", "Update") : language.t("Kaydet", "Save")) {
                         saveDebt()
                     }
                     .disabled(!isValidInput)
@@ -180,7 +181,7 @@ struct AddDebtView: View {
 
 #Preview("Yeni Borç") {
     AddDebtView(selectedMonth: Date())
-        .modelContainer(for: Debt.self)
+        .modelContainer(for: [Debt.self, Income.self])
 }
 
 #Preview("Borç Düzenle") {
@@ -191,6 +192,6 @@ struct AddDebtView: View {
         notes: "Son ödeme tarihi yaklaşıyor"
     )
     return AddDebtView(debt: debt, selectedMonth: Date())
-        .modelContainer(for: Debt.self)
+        .modelContainer(for: [Debt.self, Income.self])
 }
 

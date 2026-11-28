@@ -16,7 +16,21 @@ final class Debt {
     var dueDate: Date
     var isPaid: Bool
     var notes: String
-    
+
+    // Kredi taksiti bilgileri (normal borçlarda nil).
+    // Opsiyonel oldukları için mevcut veritabanı otomatik ve kayıpsız taşınır.
+    /// Aynı krediye ait tüm taksitleri birbirine bağlar
+    var loanID: UUID? = nil
+    /// Kaçıncı taksit (1'den başlar)
+    var installmentNumber: Int? = nil
+    /// Toplam taksit (vade) sayısı
+    var installmentCount: Int? = nil
+
+    /// Bu kayıt bir kredi taksiti mi?
+    var isInstallment: Bool {
+        loanID != nil
+    }
+
     init(name: String, amount: Double, dueDate: Date, notes: String = "", isPaid: Bool = false) {
         self.id = UUID()
         self.name = name
