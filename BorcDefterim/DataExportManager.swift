@@ -96,7 +96,7 @@ class DataExportManager {
                         existingDebt.dueDate = data.dueDate
                         existingDebt.isPaid = data.isPaid
                         existingDebt.notes = data.notes
-                        data.applyInstallmentInfo(to: existingDebt)
+                        data.applySchedulingInfo(to: existingDebt)
                         updatedCount += 1
                     }
                 } else {
@@ -110,7 +110,7 @@ class DataExportManager {
                     )
                     // ID'yi koru
                     newDebt.id = data.id
-                    data.applyInstallmentInfo(to: newDebt)
+                    data.applySchedulingInfo(to: newDebt)
                     context.insert(newDebt)
                     importedCount += 1
                 }
@@ -213,6 +213,8 @@ struct DebtExportData: Codable {
     let loanID: UUID?
     let installmentNumber: Int?
     let installmentCount: Int?
+    let monthlyRepeat: Data?
+    let repeatSourceID: UUID?
 
     init(from debt: Debt) {
         self.id = debt.id
@@ -224,13 +226,16 @@ struct DebtExportData: Codable {
         self.loanID = debt.loanID
         self.installmentNumber = debt.installmentNumber
         self.installmentCount = debt.installmentCount
+        self.monthlyRepeat = debt.monthlyRepeat
+        self.repeatSourceID = debt.repeatSourceID
     }
 
-    /// Taksit alanlarını borç kaydına uygular
-    func applyInstallmentInfo(to debt: Debt) {
+    func applySchedulingInfo(to debt: Debt) {
         debt.loanID = loanID
         debt.installmentNumber = installmentNumber
         debt.installmentCount = installmentCount
+        debt.monthlyRepeat = monthlyRepeat
+        debt.repeatSourceID = repeatSourceID
     }
 }
 

@@ -36,6 +36,12 @@ struct DebtRowView: View {
                     .foregroundStyle(.purple)
                 }
 
+                if debt.monthlyRepeat != nil || debt.repeatSourceID != nil {
+                    Label(language.t("Aylık tekrar", "Monthly repeat"), systemImage: "repeat")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 HStack {
                     Image(systemName: "calendar")
                         .font(.caption)

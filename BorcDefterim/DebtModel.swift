@@ -16,6 +16,8 @@ final class Debt {
     var dueDate: Date
     var isPaid: Bool
     var notes: String
+    var monthlyRepeat: Data? = nil
+    var repeatSourceID: UUID? = nil
 
     // Kredi taksiti bilgileri (normal borçlarda nil).
     // Opsiyonel oldukları için mevcut veritabanı otomatik ve kayıpsız taşınır.

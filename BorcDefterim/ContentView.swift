@@ -18,6 +18,10 @@ struct ContentView: View {
     @Binding var selectedMonth: Date
     @State private var showingAddDebt = false
     @State private var debtToEdit: Debt?
+    @State private var showingCopyError = false
+    @State private var showingPaymentSchedule = false
+    @State private var repeatToStop: Debt?
+    @State private var repeatSourceToDelete: Debt?
     @State private var showingSettings = false
     @State private var showingAddLoan = false
     /// "Krediyi Kapat" onayı beklenen kredinin herhangi bir taksiti
@@ -64,16 +68,36 @@ struct ContentView: View {
         monthIncomes.reduce(0) { $0 + $1.amount }
     }
     
-    /// Gelirden bu ayın tüm borçları düşüldükten sonra kalan
-    private var leftAfterDebts: Double {
-        incomeTotal - totalAmount
+    private var carriedBudget: Double {
+        let calendar = Calendar.current
+        guard let firstIncome = allIncomes.first,
+              let firstMonth = calendar.dateInterval(of: .month, for: firstIncome.date)?.start,
+              let currentMonth = calendar.dateInterval(of: .month, for: selectedMonth)?.start,
+              firstMonth < currentMonth else { return 0 }
+
+        let debtTotals = allDebts.reduce(into: [Date: Double]()) { totals, debt in
+            guard debt.amount.isFinite, let month = calendar.dateInterval(of: .month, for: debt.dueDate)?.start,
+                  month >= firstMonth, month < currentMonth else { return }
+            totals[month, default: 0] += debt.amount
+        }
+        var balance = 0.0
+        var month = firstMonth
+        while month < currentMonth {
+            let income = allIncomes.reduce(0.0) { total, entry in
+                entry.amount.isFinite && entry.applies(to: month, calendar: calendar) ? total + entry.amount : total
+            }
+            balance = max(0, ((balance + income - debtTotals[month, default: 0]) * 100).rounded() / 100)
+            guard let next = calendar.date(byAdding: .month, value: 1, to: month), next > month else { break }
+            month = next
+        }
+        return balance
     }
-    
-    private var hasMonthData: Bool {
-        !filteredDebts.isEmpty || !monthIncomes.isEmpty
-    }
-    
+
     var body: some View {
+        let carry = carriedBudget
+        let hasIncome = !monthIncomes.isEmpty || carry > 0
+        let hasMonthData = !filteredDebts.isEmpty || hasIncome
+
         NavigationStack {
             VStack(spacing: 0) {
                 // Ay Seçici
@@ -82,8 +106,8 @@ struct ContentView: View {
                 // İstatistikler
                 if hasMonthData {
                     VStack(spacing: 12) {
-                        if !monthIncomes.isEmpty {
-                            incomeSummaryCard
+                        if hasIncome {
+                            incomeSummaryCard(carry: carry)
                         }
                         statisticsSection
                     }
@@ -93,7 +117,7 @@ struct ContentView: View {
                 
                 // Gelir ve Borç Listesi
                 if hasMonthData {
-                    debtListView
+                    debtListView(carry: carry)
                 } else {
                     emptyStateView
                 }
@@ -109,6 +133,14 @@ struct ContentView: View {
                     }
                 }
                 
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showingPaymentSchedule = true
+                    } label: {
+                        Label(language.t("Ödemeler", "Payments"), systemImage: "calendar")
+                    }
+                }
+
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button {
@@ -131,6 +163,9 @@ struct ContentView: View {
                         Label(language.t("Ekle", "Add"), systemImage: "plus")
                     }
                 }
+            }
+            .sheet(isPresented: $showingPaymentSchedule) {
+                PaymentScheduleView(selectedMonth: $selectedMonth)
             }
             .sheet(isPresented: $showingAddDebt) {
                 AddDebtView(selectedMonth: selectedMonth)
@@ -187,6 +222,9 @@ struct ContentView: View {
                     "\(unpaid.count) unpaid installments of \"\(debt.name)\" (total \(remainingText)) will be marked as paid at once."
                 ))
             }
+            .alert(language.t("Borç kopyalanamadı", "Could not copy debt"), isPresented: $showingCopyError) {
+                Button(language.t("Tamam", "OK"), role: .cancel) { }
+            }
             .confirmationDialog(
                 language.t("Taksiti Sil", "Delete Installment"),
                 isPresented: Binding(
@@ -215,6 +253,38 @@ struct ContentView: View {
                     "\"\(debt.name)\" is a loan installment. This action cannot be undone."
                 ))
             }
+            .confirmationDialog(
+                language.t("Yeni tekrarlar durdurulsun mu?", "Stop creating new repeats?"),
+                isPresented: Binding(
+                    get: { repeatToStop != nil },
+                    set: { if !$0 { repeatToStop = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: repeatToStop
+            ) { source in
+                Button(language.t("Tekrarı durdur", "Stop repeats"), role: .destructive) {
+                    source.monthlyRepeat = nil
+                }
+                Button(language.t("İptal", "Cancel"), role: .cancel) { }
+            } message: { _ in
+                Text(language.t("Oluşturulmuş borç kayıtları listede kalır.", "Existing debt entries stay in the list."))
+            }
+            .confirmationDialog(
+                language.t("Kayıt silinsin mi?", "Delete entry?"),
+                isPresented: Binding(
+                    get: { repeatSourceToDelete != nil },
+                    set: { if !$0 { repeatSourceToDelete = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: repeatSourceToDelete
+            ) { source in
+                Button(language.t("Sil ve tekrarı durdur", "Delete and stop repeats"), role: .destructive) {
+                    deleteDebt(source)
+                }
+                Button(language.t("İptal", "Cancel"), role: .cancel) { }
+            } message: { _ in
+                Text(language.t("Diğer aylarda oluşturulmuş kayıtlar kalır.", "Entries already created in other months stay in the list."))
+            }
             .sheet(item: $debtToEdit) { debt in
                 AddDebtView(debt: debt, selectedMonth: selectedMonth)
             }
@@ -227,8 +297,10 @@ struct ContentView: View {
     // MARK: - Alt Görünümler
     
     /// Gelir ve gelirden borçlar düşüldükten sonra kalan tutar
-    private var incomeSummaryCard: some View {
-        HStack(spacing: 0) {
+    private func incomeSummaryCard(carry: Double) -> some View {
+        let leftAfterDebts = incomeTotal + carry - totalAmount
+
+        return HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Label(language.t("Gelir", "Income"), systemImage: "arrow.down.circle.fill")
                     .font(.caption)
@@ -303,8 +375,18 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     
-    private var debtListView: some View {
+    private func debtListView(carry: Double) -> some View {
         List {
+            if carry > 0 {
+                Section {
+                    LabeledContent(language.t("Önceki aydan kalan", "Carried from last month")) {
+                        Text(currency(carry))
+                            .foregroundStyle(.teal)
+                    }
+                } footer: {
+                    Text(language.t("Kayıtlı gelir ve borçlardan hesaplanır.", "Calculated from recorded income and debts."))
+                }
+            }
             if !monthIncomes.isEmpty {
                 Section(language.t("Gelirler", "Income")) {
                     ForEach(monthIncomes, id: \.id) { income in
@@ -355,6 +437,11 @@ struct ContentView: View {
                     }
                     .tint(.blue)
 
+                    if !debt.isInstallment && activeRepeatSource(for: debt) == nil {
+                        copyDebtButton(debt)
+                            .tint(.indigo)
+                    }
+
                     if canCloseLoan(of: debt) {
                         Button {
                             loanToClose = debt
@@ -369,6 +456,15 @@ struct ContentView: View {
                         debtToEdit = debt
                     } label: {
                         Label(language.t("Düzenle", "Edit"), systemImage: "pencil")
+                    }
+                    if let source = activeRepeatSource(for: debt) {
+                        Button {
+                            repeatToStop = source
+                        } label: {
+                            Label(language.t("Tekrarı durdur", "Stop repeats"), systemImage: "repeat")
+                        }
+                    } else if !debt.isInstallment {
+                        copyDebtButton(debt)
                     }
                     if canCloseLoan(of: debt) {
                         Button {
@@ -397,6 +493,38 @@ struct ContentView: View {
     
     // MARK: - Fonksiyonlar
     
+    private func activeRepeatSource(for debt: Debt) -> Debt? {
+        if debt.monthlyRepeat != nil { return debt }
+        guard let sourceID = debt.repeatSourceID else { return nil }
+        return allDebts.first { $0.id == sourceID && $0.monthlyRepeat != nil }
+    }
+
+    private func copyDebtButton(_ debt: Debt) -> some View {
+        Button {
+            copyDebtToNextMonth(debt)
+        } label: {
+            Label(language.t("Sonraki aya ekle", "Copy to Next Month"), systemImage: "calendar.badge.plus")
+        }
+    }
+
+    private func copyDebtToNextMonth(_ debt: Debt) {
+        guard !debt.isInstallment else { return }
+        guard let dueDate = Calendar.current.date(byAdding: .month, value: 1, to: debt.dueDate) else {
+            showingCopyError = true
+            return
+        }
+
+        let copy = Debt(name: debt.name, amount: debt.amount, dueDate: dueDate, notes: debt.notes)
+        modelContext.insert(copy)
+        do {
+            try modelContext.save()
+            selectedMonth = dueDate
+        } catch {
+            modelContext.delete(copy)
+            showingCopyError = true
+        }
+    }
+
     private func toggleDebtPaid(_ debt: Debt) {
         withAnimation {
             debt.isPaid.toggle()
@@ -467,6 +595,8 @@ struct ContentView: View {
     private func requestDelete(_ debt: Debt) {
         if debt.isInstallment {
             installmentToDelete = debt
+        } else if debt.monthlyRepeat != nil {
+            repeatSourceToDelete = debt
         } else {
             deleteDebt(debt)
         }

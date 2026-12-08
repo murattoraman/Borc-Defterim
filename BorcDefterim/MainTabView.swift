@@ -14,8 +14,10 @@ struct MainTabView: View {
 
     /// Borçlar ve Dağılım sekmelerinin ortak seçili ayı
     @State private var selectedMonth = Date()
+    @State private var recurrenceFailed = false
     
     // Hatırlatıcılar: borçlar veya ayarlar değişince bildirimler yeniden planlanır
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Query private var debts: [Debt]
     @AppStorage(ReminderSettings.enabledKey) private var remindersEnabled = false
@@ -33,6 +35,21 @@ struct MainTabView: View {
         return "\(remindersEnabled)-\(reminderDaysBefore)-\(reminderAlsoOnDueDay)-\(reminderMinutesOfDay)-\(language.rawValue)-\(debtPart)"
     }
     
+    private struct RepeatRequest: Equatable {
+        let month: Date
+        let rules: [Data]
+    }
+
+    private func generateRepeats() {
+        let calendar = Calendar.current
+        let upcoming = calendar.date(byAdding: .day, value: 6, to: Date()) ?? Date()
+        do {
+            try MonthlyDebtRepeat.generate(through: max(selectedMonth, upcoming), in: modelContext, calendar: calendar)
+        } catch {
+            recurrenceFailed = true
+        }
+    }
+
     private func rescheduleReminders() async {
         let snapshot = debts
             .filter { !$0.isPaid }
@@ -65,6 +82,14 @@ struct MainTabView: View {
                 }
         }
         .modifier(TabBarMinimizeIfAvailable())
+        .task(id: RepeatRequest(month: selectedMonth, rules: debts.compactMap(\.monthlyRepeat))) {
+            generateRepeats()
+        }
+        .alert(language.t("Tekrarlayan borçlar eklenemedi", "Could not add recurring debts"),
+               isPresented: $recurrenceFailed) {
+            Button(language.t("Tekrar dene", "Retry")) { generateRepeats() }
+            Button(language.t("Kapat", "Close"), role: .cancel) { }
+        }
         .task(id: reminderSignature) {
             // Hızlı art arda değişikliklerde (ör. kredi eklerken) tek seferde planlansın
             try? await Task.sleep(for: .milliseconds(400))
@@ -74,6 +99,7 @@ struct MainTabView: View {
         .onChange(of: scenePhase) { _, phase in
             // Uygulamaya dönüldüğünde en yakın 60 hatırlatıcı penceresini ileri kaydır
             if phase == .active {
+                generateRepeats()
                 Task { await rescheduleReminders() }
             }
         }

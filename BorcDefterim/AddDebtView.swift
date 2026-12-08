@@ -17,6 +17,7 @@ struct AddDebtView: View {
     @State private var amount = ""
     @State private var dueDate = Date()
     @State private var notes = ""
+    @State private var repeatsMonthly = false
     @FocusState private var isAmountFocused: Bool
     
     let selectedMonth: Date
@@ -92,6 +93,17 @@ struct AddDebtView: View {
                     }
                     
                     DatePicker(language.t("Ödeme Tarihi", "Due Date"), selection: $dueDate, displayedComponents: .date)
+                    if !isEditMode {
+                        Toggle(language.t("Her ay tekrarla", "Repeat monthly"), isOn: $repeatsMonthly)
+                    }
+                    if repeatsMonthly || debtToEdit?.monthlyRepeat != nil || debtToEdit?.repeatSourceID != nil {
+                        Text(language.t(
+                            "Her ay ayrı bir kayıt oluşur. Bir ayı düzenlemek diğer ayları değiştirmez.",
+                            "Each month gets its own entry. Editing one month leaves the others as they are."
+                        ))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    }
                 }
                 
                 Section(language.t("Notlar (Opsiyonel)", "Notes (Optional)")) {
@@ -131,7 +143,7 @@ struct AddDebtView: View {
     }
     
     private var isValidInput: Bool {
-        !debtName.isEmpty && !amount.isEmpty && cleanedAmountValue != nil
+        !debtName.isEmpty && cleanedAmountValue?.isFinite == true
     }
     
     // Sayıyı formatla
@@ -171,6 +183,10 @@ struct AddDebtView: View {
                 dueDate: dueDate,
                 notes: notes
             )
+            if repeatsMonthly {
+                let rule = MonthlyDebtRepeat(name: debtName, amount: amountValue, firstDueDate: dueDate, notes: notes)
+                newDebt.monthlyRepeat = try? JSONEncoder().encode(rule)
+            }
             modelContext.insert(newDebt)
         }
         
